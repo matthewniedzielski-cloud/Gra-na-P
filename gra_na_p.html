@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>Gra na P</title>
+<style>
+:root {
+  --bg:#f4f6f8; --card:#ffffff; --text:#111827; --muted:#667085;
+  --border:#d0d5dd; --primary:#111827; --danger:#b42318; --ok:#027a48;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.app{max-width:760px;margin:0 auto;min-height:100vh;padding:18px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+h1{font-size:24px;margin:0} .subtitle{font-size:13px;color:var(--muted);margin-top:4px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px;box-shadow:0 8px 24px rgba(16,24,40,.06)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}
+select,input[type=range]{width:100%}
+select{padding:12px;border:1px solid var(--border);border-radius:12px;background:white;font-size:16px}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.toggle{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:12px}
+button{border:0;border-radius:14px;padding:14px 18px;font-size:16px;font-weight:800;cursor:pointer}
+.primary{background:var(--primary);color:white;width:100%}
+.secondary{background:white;color:var(--text);border:1px solid var(--border)}
+.danger{background:#fff1f0;color:var(--danger);border:1px solid #fecdca}
+.hidden{display:none!important}
+.game{text-align:center}
+.meta{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:13px;margin-bottom:12px}
+.word{font-size:clamp(34px,8vw,64px);font-weight:900;line-height:1.1;padding:34px 12px;min-height:180px;display:flex;align-items:center;justify-content:center;word-break:break-word}
+.timer{font-variant-numeric:tabular-nums;font-size:32px;font-weight:900;margin:8px 0 16px}
+.timer.warn{color:var(--danger)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.status{margin-top:14px;font-size:14px;color:var(--muted)}
+.pill{display:inline-flex;padding:6px 10px;border-radius:999px;background:#eef2f6;font-size:12px;font-weight:700}
+.small{font-size:12px;color:var(--muted)}
+.rangeLine{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.overlay{position:fixed;inset:0;background:rgba(17,24,39,.92);display:flex;align-items:center;justify-content:center;padding:24px;z-index:10}
+.overlayBox{background:white;border-radius:24px;padding:28px;text-align:center;max-width:420px;width:100%}
+.overlayBox h2{font-size:42px;margin:0 0 10px}
+@media(max-width:620px){.grid{grid-template-columns:1fr} .actions{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div><h1>Gra na P</h1><div class="subtitle">Opisuj hasło wyłącznie słowami na literę P</div></div>
+  <span class="pill" id="poolInfo">0 / 0</span>
+</header>
+
+<section class="card" id="setup">
+  <div class="grid">
+    <div><label for="category">Kategoria</label><select id="category"></select></div>
+    <div><label for="difficulty">Poziom trudności</label>
+      <select id="difficulty"><option value="łatwy">Łatwy</option><option value="średni">Średni</option><option value="trudny">Trudny</option></select>
+    </div>
+  </div>
+  <div style="height:14px"></div>
+  <div class="toggle">
+    <input type="checkbox" id="timed">
+    <div style="flex:1"><label for="timed" style="margin:0">Rozgrywka na czas</label><div class="small">Po upływie czasu pojawi się komunikat i sygnał dźwiękowy.</div></div>
+  </div>
+  <div id="timeBox" class="hidden" style="margin-top:14px">
+    <label for="minutes">Czas rundy</label>
+    <input type="range" id="minutes" min="1" max="10" value="5">
+    <div class="rangeLine"><span class="small">1 minuta</span><strong id="minutesValue">5 minut</strong><span class="small">10 minut</span></div>
+  </div>
+  <div style="height:16px"></div>
+  <button class="primary" id="startBtn">Zacznij rozgrywkę</button>
+</section>
+
+<section class="card game hidden" id="game">
+  <div class="meta"><span id="gameCategory"></span><span id="gameDifficulty"></span></div>
+  <div class="word" id="word">—</div>
+  <div class="timer hidden" id="timer">05:00</div>
+  <div class="actions">
+    <button class="primary" id="nextBtn">Następne hasło</button>
+    <button class="secondary" id="pauseBtn">Pauza</button>
+    <button class="secondary" id="settingsBtn">Ustawienia</button>
+    <button class="danger" id="resetBtn">Nowa sesja</button>
+  </div>
+  <div class="status" id="status"></div>
+</section>
+</div>
+
+<div class="overlay hidden" id="timeOverlay">
+  <div class="overlayBox">
+    <h2>Czas minął!</h2>
+    <p>Zakończ rundę albo przejdź do następnego hasła.</p>
+    <button class="primary" id="overlayNext">Następne hasło</button>
+    <div style="height:10px"></div>
+    <button class="secondary" id="overlayClose">Zamknij</button>
+  </div>
+</div>
+
+<script>
+const RAW = {"Obiekty": {"łatwy": {"base": ["krzesło", "stół", "kubek", "telefon", "parasol", "lustro", "zegarek", "długopis", "książka", "lampa", "poduszka", "koc", "talerz", "widelec", "łyżka", "nóż", "butelka", "plecak", "walizka", "klucz", "okulary", "czapka", "but", "skarpeta", "ręcznik", "szczotka", "mydło", "portfel", "moneta", "piłka", "drabina", "młotek", "gwóźdź", "świeca", "garnek", "patelnia", "czajnik", "lodówka", "telewizor", "pilot", "komputer", "myszka", "klawiatura", "rower", "hulajnoga", "wazon", "obraz", "dywan", "firanka", "pudełko"], "mods": ["mały", "duży", "kolorowy"]}, "średni": {"base": ["zszywacz", "dziurkacz", "kompas", "termos", "latarka", "spinacz", "kalkulator", "mikrofon", "głośnik", "aparat", "statyw", "luneta", "lornetka", "sekator", "lejek", "sitko", "tarka", "trzepaczka", "moździerz", "imbryk", "konewka", "grabie", "łopata", "taczka", "imadło", "pilnik", "śrubokręt", "wiertarka", "poziomica", "miarka", "magnes", "klepsydra", "globus", "mapa", "szachownica", "pionek", "kostka", "jojo", "bumerang", "hamak", "namiot", "śpiwór", "karimata", "kamizelka", "kask", "gwizdek", "medal", "puchar", "kajdanki", "pieczęć"], "mods": ["metalowy", "podręczny", "nietypowy"]}, "trudny": {"base": ["sekstant", "astrolabium", "barometr", "higrometr", "anemometr", "tachometr", "manometr", "peryskop", "refraktometr", "suwmiarka", "mikrometr", "lutownica", "oscyloskop", "transformator", "przekaźnik", "kondensator", "amperomierz", "galwanometr", "krosno", "kołowrotek", "wrzeciono", "hebiel", "strug", "cyrkiel", "pantograf", "kałamarz", "szpula", "sztyft", "karafka", "menzurka", "kolba", "retorta", "probówka", "pipeta", "palnik", "moździerz laboratoryjny", "sztaluga", "paleta malarska", "batuta", "metronom", "kamerton", "lichtarz", "relikwiarz", "monstrancja", "katarynka", "gramofon", "fonograf", "telegraf", "maszyna do pisania", "liczydło"], "mods": ["zabytkowy", "precyzyjny", "specjalistyczny"]}}, "Zwierzęta": {"łatwy": {"base": ["pies", "kot", "koń", "krowa", "świnia", "owca", "koza", "kura", "kaczka", "gęś", "mysz", "szczur", "królik", "zając", "lis", "wilk", "niedźwiedź", "lew", "tygrys", "słoń", "żyrafa", "zebra", "małpa", "kangur", "panda", "jeż", "wiewiórka", "bóbr", "wydra", "foka", "delfin", "wieloryb", "rekin", "ośmiornica", "krab", "żaba", "ropucha", "żółw", "jaszczurka", "wąż", "orzeł", "sowa", "gołąb", "wróbel", "papuga", "bocian", "pingwin", "paw", "łabędź", "dzięcioł"], "mods": ["mały", "duży", "dziki"]}, "średni": {"base": ["ryś", "żubr", "łoś", "borsuk", "szop", "łasica", "kuna", "jenot", "muflon", "sarna", "antylopa", "gazela", "hipopotam", "nosorożec", "gepard", "lampart", "hiena", "szakal", "lama", "alpaka", "wielbłąd", "tapir", "mrówkojad", "pancernik", "leniwiec", "kapibara", "mangusta", "surikatka", "szympans", "goryl", "orangutan", "lemur", "pelikan", "flaming", "albatros", "kormoran", "czapla", "żuraw", "tukan", "koliber", "salamandra", "traszka", "kameleon", "legwan", "pyton", "kobra", "płaszczka", "manta", "mors", "narwal"], "mods": ["egzotyczny", "drapieżny", "rzadki"]}, "trudny": {"base": ["aksolotl", "wyrak", "kakapo", "okapi", "kus kus", "fenek", "tenrek", "dikdik", "binturong", "galago", "tarsjusz", "sajga", "goral", "piżmowiec", "irbis", "rosomak", "cyweta", "fossa", "kotik", "dugong", "manat", "latimeria", "gawial", "hatteria", "waran z Komodo", "heloderma", "amfisbaena", "olm", "syrena morska", "ambystoma", "głuptak", "sekretarz", "kazuar", "emu", "nandu", "kiwi", "hoacyn", "marabut", "ibis", "warzęcha", "toko", "dzioborożec", "trzewikodziób", "mrównik", "kolczatka", "dziobak", "wikłacz", "skalikurek", "pekari", "takin"], "mods": ["mało znany", "chroniony", "niezwykły"]}}, "Jedzenie i napoje": {"łatwy": {"base": ["chleb", "bułka", "ser", "szynka", "jajko", "masło", "mleko", "jogurt", "zupa", "pizza", "makaron", "ryż", "ziemniak", "pomidor", "ogórek", "marchew", "jabłko", "banan", "gruszka", "truskawka", "malina", "arbuz", "winogrono", "cytryna", "pomarańcza", "czekolada", "ciastko", "lody", "cukierek", "miód", "dżem", "naleśnik", "gofr", "kanapka", "hamburger", "frytki", "sałatka", "kotlet", "kiełbasa", "parówka", "kawa", "herbata", "sok", "woda", "lemoniada", "kakao", "kompot", "musztarda", "ketchup", "majonez"], "mods": ["domowy", "świeży", "słodki"]}, "średni": {"base": ["risotto", "lasagne", "ravioli", "gnocchi", "tortilla", "burrito", "quesadilla", "sushi", "ramen", "curry", "hummus", "falafel", "kebab", "gyros", "paella", "gazpacho", "ratatouille", "fondue", "quiche", "tarta", "croissant", "bagietka", "chałka", "bajgiel", "muffin", "brownie", "beza", "sernik", "szarlotka", "tiramisu", "pesto", "guacamole", "salsa", "tzatziki", "tabbouleh", "kimchi", "tofu", "edamame", "oliwki", "kapary", "espresso", "latte", "cappuccino", "matcha", "koktajl", "smoothie", "tonik", "kwas chlebowy", "kombucha", "sorbet"], "mods": ["aromatyczny", "pikantny", "kremowy"]}, "trudny": {"base": ["bouillabaisse", "coq au vin", "cassoulet", "chateaubriand", "carpaccio", "ossobuco", "saltimbocca", "arancini", "caponata", "panzanella", "shakshuka", "baba ghanoush", "muhammara", "labneh", "kibbeh", "dolma", "moussaka", "souvlaki", "spanakopita", "baklava", "okonomiyaki", "takoyaki", "yakitori", "tonkatsu", "onigiri", "bibimbap", "bulgogi", "japchae", "pho", "banh mi", "laksa", "rendang", "satay", "nasi goreng", "ceviche", "empanada", "chimichurri", "tamale", "mole poblano", "arepa", "feijoada", "pao de queijo", "pierogi chinkali", "chaczapuri", "borszcz ukraiński", "kulebiak", "pascha", "kiszka ziemniaczana", "sękacz", "marcepan"], "mods": ["regionalny", "wykwintny", "tradycyjny"]}}, "Miejsca": {"łatwy": {"base": ["dom", "szkoła", "sklep", "park", "las", "plaża", "kino", "teatr", "szpital", "apteka", "restauracja", "kawiarnia", "hotel", "lotnisko", "dworzec", "przystanek", "ulica", "most", "boisko", "stadion", "basen", "siłownia", "biblioteka", "muzeum", "kościół", "zamek", "pałac", "wieś", "miasto", "ogród", "zoo", "farma", "garaż", "piwnica", "strych", "kuchnia", "łazienka", "sypialnia", "biuro", "fabryka", "port", "poczta", "bank", "piekarnia", "szatnia", "plac zabaw", "góry", "jezioro", "rzeka", "wyspa"], "mods": ["mały", "duży", "zatłoczony"]}, "średni": {"base": ["planetarium", "obserwatorium", "amfiteatr", "filharmonia", "galeria sztuki", "skansen", "oceanarium", "arboretum", "oranżeria", "palmiarnia", "rezerwat", "uzdrowisko", "sanatorium", "schronisko", "kemping", "marina", "latarnia morska", "forteca", "cytadela", "bunkier", "kopalnia", "kamieniołom", "stocznia", "hangar", "magazyn", "archiwum", "laboratorium", "studio nagrań", "redakcja", "drukarnia", "mennica", "targowisko", "bazaar", "deptak", "promenada", "nabrzeże", "wąwóz", "kanion", "jaskinia", "wodospad", "pustynia", "sawanna", "tundra", "step", "delta rzeki", "półwysep", "archipelag", "przełęcz", "lodowiec", "gejzer"], "mods": ["historyczny", "odległy", "podziemny"]}, "trudny": {"base": ["akropol", "nekropolia", "katakumby", "krużganek", "refektarz", "kapitularz", "wirydarz", "prezbiterium", "zakrystia", "apsyda", "rotunda", "bastion", "barbakan", "donżon", "kazamata", "rawelin", "arsenał", "twierdza", "karawanseraj", "ziggurat", "pagoda", "stupa", "mandir", "meczet", "synagoga", "kibuc", "fawela", "slums", "enklawa", "eksklawa", "fiord", "atol", "laguna", "estuarium", "meander", "morena", "klif", "wydma", "solnisko", "wyżyna", "pradolina", "kotlina", "niecka", "przesmyk", "cieśnina", "szelf kontynentalny", "rów oceaniczny", "kaldera", "krater", "oaza"], "mods": ["starożytny", "trudno dostępny", "sakralny"]}}, "Zawody": {"łatwy": {"base": ["lekarz", "nauczyciel", "policjant", "strażak", "kucharz", "kelner", "sprzedawca", "kierowca", "mechanik", "fryzjer", "piekarz", "rolnik", "ogrodnik", "malarz", "muzyk", "aktor", "piosenkarz", "fotograf", "dziennikarz", "programista", "informatyk", "księgowy", "prawnik", "dentysta", "pielęgniarz", "weterynarz", "listonosz", "budowlaniec", "elektryk", "hydraulik", "stolarz", "krawiec", "szewc", "architekt", "pilot", "marynarz", "ratownik", "trener", "sportowiec", "kasjer", "ochroniarz", "sprzątacz", "magazynier", "kurier", "barista", "cukiernik", "farmaceuta", "bibliotekarz", "urzędnik", "tłumacz"], "mods": ["doświadczony", "młody", "zapracowany"]}, "średni": {"base": ["geodeta", "geolog", "archeolog", "biolog", "chemik", "fizyk", "astronom", "meteorolog", "psycholog", "socjolog", "ekonomista", "analityk", "audytor", "makler", "notariusz", "prokurator", "sędzia", "detektyw", "inspektor", "dyplomata", "reżyser", "scenarzysta", "montażysta", "operator kamery", "dźwiękowiec", "choreograf", "ilustrator", "grafik", "rzeźbiarz", "konserwator zabytków", "jubiler", "zegarmistrz", "kominiarz", "dekarz", "brukarz", "spawacz", "tokarz", "frezer", "ślusarz", "lakiernik", "logistyk", "spedytor", "dyspozytor", "kontroler lotów", "maszynista", "konduktor", "nurek", "przewodnik", "sommelier", "barman"], "mods": ["specjalistyczny", "terenowy", "niezależny"]}, "trudny": {"base": ["aktuariusz", "antropolog", "etnolog", "paleontolog", "sejsmolog", "hydrolog", "ornitolog", "ichtiolog", "entomolog", "mikolog", "kartograf", "demograf", "kryminolog", "neurologopeda", "protetyk słuchu", "ortoptysta", "optometrysta", "perfusionista", "radioterapeuta", "histopatolog", "kustosz", "archiwista", "bibliolog", "dramaturg", "librecista", "impresario", "sufler", "rekwizytor", "garderobiany", "charakteryzator", "introligator", "zecer", "litograf", "grawer", "ludwisarz", "pozłotnik", "bednarz", "rymarz", "siodlarz", "kołodziej", "kiper", "enolog", "browarnik", "serowar", "garbarz", "taksydermista", "pirotechnik", "rusznikarz", "kartograf morski", "meteorolog lotniczy"], "mods": ["niszowy", "rzadki", "wysoko wyspecjalizowany"]}}, "Czynności": {"łatwy": {"base": ["bieganie", "skakanie", "chodzenie", "spanie", "jedzenie", "picie", "czytanie", "pisanie", "rysowanie", "malowanie", "śpiewanie", "tańczenie", "gotowanie", "sprzątanie", "mycie", "prasowanie", "szycie", "kopanie", "rzucanie", "łapanie", "pływanie", "jazda na rowerze", "jazda samochodem", "oglądanie filmu", "słuchanie muzyki", "rozmawianie", "śmianie się", "płakanie", "klaskanie", "gwizdanie", "pakowanie", "otwieranie", "zamykanie", "liczenie", "kupowanie", "sprzedawanie", "telefonowanie", "fotografowanie", "odpoczywanie", "opalanie się", "podróżowanie", "spacerowanie", "wspinanie się", "nurkowanie", "pieczenie", "krojenie", "mieszanie", "zamiatanie", "odkurzanie", "budowanie"], "mods": ["szybkie", "powolne", "dokładne"]}, "średni": {"base": ["negocjowanie", "prezentowanie", "planowanie", "organizowanie", "analizowanie", "projektowanie", "programowanie", "montowanie", "naprawianie", "spawanie", "wiercenie", "szlifowanie", "rzeźbienie", "grawerowanie", "haftowanie", "dzierganie", "żeglowanie", "wiosłowanie", "surfowanie", "łyżwiarstwo", "narciarstwo", "szermierka", "żonglowanie", "medytowanie", "ćwiczenie jogi", "dyrygowanie", "recytowanie", "improwizowanie", "debatowanie", "tłumaczenie", "sortowanie", "archiwizowanie", "skanowanie", "mierzenie", "ważenie", "testowanie", "kontrolowanie", "obserwowanie", "szacowanie", "porównywanie", "rezerwowanie", "meldowanie", "rekrutowanie", "szkolenie", "raportowanie", "koordynowanie", "dokumentowanie", "pakowanie prezentu", "dekorowanie", "przeprowadzka"], "mods": ["zespołowe", "precyzyjne", "intensywne"]}, "trudny": {"base": ["destylowanie", "fermentowanie", "hartowanie", "galwanizowanie", "lutowanie", "nitowanie", "frezowanie", "toczenie", "kalibrowanie", "sterylizowanie", "katalogowanie", "indeksowanie", "transkrybowanie", "stenografowanie", "kartografowanie", "modelowanie 3D", "renderowanie", "debugowanie", "kompilowanie", "szyfrowanie", "dekodowanie", "moderowanie", "mediowanie", "arbitraż", "facylitowanie", "prototypowanie", "benchmarking", "prognozowanie", "ekstrapolowanie", "weryfikowanie", "konserwowanie zabytku", "restaurowanie obrazu", "preparowanie okazu", "sekcjonowanie", "mikroskopowanie", "chromatografia", "miareczkowanie", "inkubowanie", "sekwencjonowanie", "klonowanie", "nawigowanie", "triangulacja", "sondowanie", "wiercenie rdzeniowe", "rekultywacja", "melioracja", "karczowanie", "zalesianie", "odsalanie", "uzdatnianie wody"], "mods": ["laboratoryjne", "techniczne", "zaawansowane"]}}};
+const state = {
+  category: localStorage.getItem('gnp_category') || Object.keys(RAW)[0],
+  difficulty: localStorage.getItem('gnp_difficulty') || 'łatwy',
+  timed: localStorage.getItem('gnp_timed') === 'true',
+  minutes: Number(localStorage.getItem('gnp_minutes') || 5),
+  used: new Set(), pool: [], current: null, timerId: null, remaining: 0, paused: false
+};
+
+const $ = id => document.getElementById(id);
+const category = $('category'), difficulty = $('difficulty'), timed = $('timed'), minutes = $('minutes');
+
+function buildPool(cat, diff) {
+  const src = RAW[cat][diff];
+  return [...new Set(src.base.map(item => item.trim()).filter(Boolean))];
+}
+function shuffle(a) {
+  const b=[...a];
+  for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}
+  return b;
+}
+function saveSettings(){
+  localStorage.setItem('gnp_category',state.category);
+  localStorage.setItem('gnp_difficulty',state.difficulty);
+  localStorage.setItem('gnp_timed',String(state.timed));
+  localStorage.setItem('gnp_minutes',String(state.minutes));
+}
+function initControls(){
+  category.innerHTML = Object.keys(RAW).map(x=>`<option>${x}</option>`).join('');
+  category.value=state.category; difficulty.value=state.difficulty; timed.checked=state.timed; minutes.value=state.minutes;
+  $('minutesValue').textContent = `${state.minutes} ${state.minutes===1?'minuta':state.minutes<5?'minuty':'minut'}`;
+  $('timeBox').classList.toggle('hidden',!state.timed);
+}
+function updatePoolInfo(){
+  const total=state.pool.length||0, used=state.used.size;
+  $('poolInfo').textContent=`${used} / ${total}`;
+  $('status').textContent = state.pool.length ? `Pozostało ${state.pool.length-used} haseł w tej sesji.` : '';
+}
+function startSession(){
+  state.category=category.value; state.difficulty=difficulty.value; state.timed=timed.checked; state.minutes=Number(minutes.value);
+  state.pool=shuffle(buildPool(state.category,state.difficulty)); state.used.clear(); state.current=null; state.paused=false;
+  saveSettings(); $('setup').classList.add('hidden'); $('game').classList.remove('hidden');
+  $('gameCategory').textContent=state.category; $('gameDifficulty').textContent=state.difficulty[0].toUpperCase()+state.difficulty.slice(1);
+  $('pauseBtn').classList.toggle('hidden',!state.timed); $('timer').classList.toggle('hidden',!state.timed);
+  nextWord();
+}
+function nextWord(){
+  clearTimer(); $('timeOverlay').classList.add('hidden');
+  if(state.used.size>=state.pool.length){
+    $('word').textContent='Koniec puli';
+    $('status').textContent=`W tej sesji wykorzystano wszystkie ${state.pool.length} haseł.`;
+    $('nextBtn').disabled=true; return;
+  }
+  let candidate;
+  do {candidate = state.pool[Math.floor(Math.random()*state.pool.length)];} while(state.used.has(candidate));
+  state.used.add(candidate); state.current=candidate; $('word').textContent=candidate;
+  $('nextBtn').disabled=false; updatePoolInfo();
+  if(state.timed) startTimer(state.minutes*60);
+}
+function startTimer(seconds){
+  state.remaining=seconds; state.paused=false; $('pauseBtn').textContent='Pauza'; renderTimer();
+  state.timerId=setInterval(()=>{ if(!state.paused){state.remaining--;renderTimer();if(state.remaining<=0)timeUp();} },1000);
+}
+function clearTimer(){ if(state.timerId) clearInterval(state.timerId); state.timerId=null; }
+function renderTimer(){
+  const m=Math.floor(state.remaining/60), s=state.remaining%60;
+  $('timer').textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  $('timer').classList.toggle('warn',state.remaining<=10);
+}
+function timeUp(){
+  clearTimer(); $('timeOverlay').classList.remove('hidden'); beep();
+}
+function beep(){
+  try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator();const g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.12;o.start();o.stop(c.currentTime+.35);}catch(e){}
+}
+function backToSettings(){clearTimer();$('game').classList.add('hidden');$('setup').classList.remove('hidden');}
+function resetSession(){state.used.clear();state.pool=shuffle(buildPool(state.category,state.difficulty));nextWord();}
+
+category.addEventListener('change',e=>state.category=e.target.value);
+difficulty.addEventListener('change',e=>state.difficulty=e.target.value);
+timed.addEventListener('change',e=>{state.timed=e.target.checked;$('timeBox').classList.toggle('hidden',!state.timed);});
+minutes.addEventListener('input',e=>{state.minutes=Number(e.target.value);$('minutesValue').textContent=`${state.minutes} ${state.minutes===1?'minuta':state.minutes<5?'minuty':'minut'}`;});
+
+$('startBtn').onclick=startSession;
+$('nextBtn').onclick=nextWord;
+$('settingsBtn').onclick=backToSettings;
+$('resetBtn').onclick=resetSession;
+$('pauseBtn').onclick=()=>{state.paused=!state.paused;$('pauseBtn').textContent=state.paused?'Wznów':'Pauza';};
+$('overlayNext').onclick=nextWord;
+$('overlayClose').onclick=()=>$('timeOverlay').classList.add('hidden');
+
+initControls();
+</script>
+</body>
+</html>
